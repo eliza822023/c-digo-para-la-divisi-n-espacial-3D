@@ -1,0 +1,229 @@
+/*
+* Code for an octree that demonstrates insertion and search
+*/
+#include <iostream>
+#include <vector>
+
+#define TLF 0    // top left front
+#define TRF 1    // top right front
+#define BRF 2    // bottom right front
+#define BLF 3    // bottom left front
+#define TLB 4    // top left back
+#define TRB 5    // top right back
+#define BRB 6    // bottom right back
+#define BLB 7    // bottom left back
+
+struct Point{
+	int x;
+	int y;
+	int z;
+	
+	Point() : x(-1), y(-1), z(-1) {}
+	
+	Point(int a, int b, int c) : x(a), y(b), z(c) {}
+};
+
+class Octree{
+	// if point == NULL, node is regional.
+	// if point == (-1, -1, -1), node is empty.
+	Point *point;
+	
+	Point *top_left_front, *bottom_right_back;   // represents the space.
+	std::vector<Octree *> children;
+	
+public:
+	Octree(){
+		// to declare empty node
+		point = new Point();
+	}
+	// declarar un punto nodo
+	Octree(int x, int y, int z){ 
+		point = new Point(x, y, z);
+	}
+	
+	Octree(int x1, int y1, int z1, int x2, int y2, int z2){
+		if(x2 < x1 || y2 < y1 || z2 < z1){
+			return;
+		}
+		point = nullptr;
+		top_left_front = new Point(x1, y1, z1);
+		bottom_right_back = new Point(x2, y2, z2);
+		children.assign(8, nullptr);
+		for(int i = TLF; i <= BLB; ++i){
+			children[i] = new Octree();
+		}
+	}
+	
+	void insert(int x, int y, int z){
+		
+		//comprueba si el punto esta dentro de los límites del cubo
+		if(x < top_left_front->x || x > bottom_right_back->x
+		|| y < top_left_front->y || y > bottom_right_back->y
+		|| z < top_left_front->z || z > bottom_right_back->z){
+			return;
+		} 
+		
+		//calcula la coordenada central del cubo
+		int midx = (top_left_front->x + bottom_right_back->x)/2;
+		int	midy = (top_left_front->y + bottom_right_back->y)/2;
+		int	midz = (top_left_front->z + bottom_right_back->z)/2;
+		
+		int pos = -1;
+		
+		//encontrar enque posición se encuentra el punto
+		if(x <= midx){ //punto menor o igual al eje horizonatl del centro del cubo
+			if(y <= midy){ //punto menor o igual al eje vertical del centro dle cubo
+				if(z <= midz){//punto menor o igual al eje transversa del centro del cubo
+					pos = TLF; //entonces el punto esta en la parte superior izq frontal
+				}else{ 
+					pos = TLB; //sí no, si el punto es mayor al eje transversa entonces
+					//esta en la parte superior izq trasera
+				}
+			}else{ //si y es mayor a midy
+				if(z <= midz){ //y si punto esta a una profundida menor al centro del cubo
+					pos = BLF; //el punto esta en la parte inferior izq frontal
+				}else{ //si z es mayor a midz
+					pos = BLB; // el punto esta en la parte inferior izq trasera
+				}
+			}
+		}else{ //si x es mayor a midx
+			if(y <= midy){ //si y es menor a midy
+				if(z <= midz){ //si z es menor a midz
+					pos = TRF; //el el punto esta en la parte superior derecha frontal
+				}else{ // si z es mayor a midz
+					pos = TRB; //el punto esta en la parte superior der trasera
+				}
+			}else{ //si y es mayor a midy 
+				if(z <= midz){ //si z es menor a midz
+					pos = BRF; //el punto esta en la parte inferior der frontal
+				}else{// z menor a diagonal trasnversal
+					pos = BRB; // el punto esta en la parte inferior der trasera
+				}
+			}
+		}
+		
+		if(children[pos]->point == nullptr){ //nodo de región, si se cumple entonces divide recursivamente 
+			children[pos]->insert(x, y, z); //pasa las coordenadas del punto al hijo que corresponde ese puntp
+			return;
+		}else if(children[pos]->point->x == -1){ //si hay un nodo vacío entonces reemplaza nodo vacío por nodo point
+			delete children[pos];
+			children[pos] = new Octree(x, y, z); //se crea en el nodo octual más nodos hijos
+			return;
+		}else{ //si ya existe un punto en nodo actual
+			//guardamos el punto en el nod actual
+			int x_ = children[pos]->point->x;
+			int	y_ = children[pos]->point->y;
+			int	z_ = children[pos]->point->z;
+			// se borra el nodo actual [nod hoja] y se divide en más hijos
+			delete children[pos];
+			children[pos] = nullptr;
+			
+			//verifica en donde estaba el punto en el anterior octante y crea un nuevo octante con las mismas dimesiones
+			//que el anterior y se posiciona en justo la misma coordenada en donde se encontraba almacenado el punto
+			//en el octante anterior
+			if(pos == TLF){
+				children[pos] = new Octree(top_left_front->x, top_left_front->y, top_left_front->z,midx, midy, midz);
+			}else if(pos == TRF){
+				children[pos] = new Octree(midx + 1, top_left_front->y, top_left_front->z,bottom_right_back->x, midy, midz);
+			}else if(pos == BRF){
+				children[pos] = new Octree(midx + 1, midy + 1, top_left_front->z,bottom_right_back->x, bottom_right_back->y, midz);
+			}else if(pos == BLF){
+				children[pos] = new Octree(top_left_front->x, midy + 1, top_left_front->z,midx, bottom_right_back->y, midz);
+			}else if(pos == TLB){
+				children[pos] = new Octree(top_left_front->x, top_left_front->y, midz + 1, midx, midy, bottom_right_back->z);
+			}else if(pos == TRB){
+				children[pos] = new Octree(midx + 1, top_left_front->y, midz + 1,bottom_right_back->x, midy, bottom_right_back->z);
+			}else if(pos == BRB){
+				children[pos] = new Octree(midx + 1, midy + 1, midz + 1,bottom_right_back->x, bottom_right_back->y, bottom_right_back->z);
+			}else if(pos == BLB){
+				children[pos] = new Octree(top_left_front->x, midy + 1, midz + 1,midx, bottom_right_back->y, bottom_right_back->z);
+			}   // Insertar el punto anterior y el punto nuevo en el nuevo sub-nodo actual
+				children[pos]->insert(x_, y_, z_); // Punto anterior
+				children[pos]->insert(x, y, z); // Punto nuevo
+			}
+		}
+		
+		bool find(int x, int y, int z){
+			if(x < top_left_front->x || x > bottom_right_back->x
+			|| y < top_left_front->y || y > bottom_right_back->y
+			|| z < top_left_front->z || z > bottom_right_back->z){
+				return 0;
+			}
+			
+			int midx = (top_left_front->x + bottom_right_back->x)/2;
+			int midy = (top_left_front->y + bottom_right_back->y)/2;
+			int midz = (top_left_front->z + bottom_right_back->z)/2;
+			int pos = -1;
+			
+			//verifica en donde se encuentra el punto coordenadas
+			if(x <= midx){
+				if(y <= midy){
+					
+					if(z <= midz){
+						pos = TLF;
+					}else{
+						pos = TLB;
+					}
+					
+				}else{
+					
+					if(z <= midz){
+						pos = BLF;
+					}else{
+						pos = BLB;
+					}
+				}
+			}else{
+				
+				if(y <= midy){
+					
+					if(z <= midz){
+						pos = TRF;
+					}else{
+						pos = TRB;
+					}
+					
+				}else{
+					
+					if(z <= midz){
+						pos = BRF;
+					}else{
+						pos = BRB;
+					}
+				}
+			}
+			
+			//Si el hijo es un nodo región  se baja recursivamente en el árvbol.
+			if(children[pos]->point == nullptr){
+				
+				return children[pos]->find(x, y, z);
+				
+			}else if(children[pos]->point->x == -1){//Si el hijo es un nodo vacío, el punto no existe.
+				
+				return 0;
+			}else{//Si el hijo contiene un punto almacenado, se compara con (x,y,z). Si son iguales true
+				if(x == children[pos]->point->x && y == children[pos]->point->y && z == children[pos]->point->z){
+					return 1;
+				}
+			}
+			return 0;
+		}
+    };
+
+int main() {
+	Octree tree(1, 1, 1, 4, 4, 4);
+	std::cout << "Inserta (3, 3, 3)\n";
+	tree.insert(3, 3, 3);
+	std::cout << "Inserta (3, 3, 4)\n";
+	tree.insert(3, 3, 4);
+	
+	std::cout << "Encuentra (3, 3, 3):\n";
+	std::cout << (tree.find(3, 3, 3) ? "True\n" : "False\n");
+	std::cout << "Encuentra (3, 4, 4):\n";
+	std::cout << (tree.find(3, 4, 4) ? "True\n" : "False\n");
+	std::cout << "Inserta (3, 4, 4)\n";
+	tree.insert(3, 4, 4);
+	std::cout << "Encuentra (3, 4, 4):\n";
+	std::cout << (tree.find(3, 4, 4) ? "True\n" : "False\n");
+	return 0;
+}
